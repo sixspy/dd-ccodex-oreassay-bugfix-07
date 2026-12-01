@@ -60,7 +60,15 @@ docker compose up -d --build
 
 ## 后端模块
 
-`auth`, `db`, `models`, `locks`, `policies`, `mine_svc`, `lots_svc`, `samples_svc`, `assays_svc`, `grades_svc`, `moisture_svc`, `settle_svc`, `rejects_svc`, `ship_svc`, `labs_svc`, `dashboard_svc`, `history_svc`, `audit_svc`, `stubs_svc`
+`auth`, `db`, `models`, `locks`, `policies`, `reconcile`, `mine_svc`, `lots_svc`, `samples_svc`, `assays_svc`, `grades_svc`, `moisture_svc`, `settle_svc`, `rejects_svc`, `ship_svc`, `labs_svc`, `dashboard_svc`, `history_svc`, `audit_svc`, `stubs_svc`
+
+## 证废审计（oreassay-bugfix-07）
+
+- 口径甲：证废必写审计；无审计作废整笔拒写回滚，void 正式态零增。
+- 证废须双写 `audit_logs`（`grade.void`）与证册 `change_history`，禁单表改状态。
+- 并发位「证废审计修锁」：资源键 `cert-void:{cert_id}`，`BEGIN IMMEDIATE` 串行化；并发败者只落 `lock_events` 争用事件（`action='contend'`），正式成功字段禁写。
+- 跨文件对账独篇 `backend/reconcile.py`：`/api/audit/void-gaps` 暴露缺链；总览 `cert_chain_ok` / `void_audit_gaps` 齐套判定，缺链不得假绿。
+- 三红测试：`tests/bug_void_audit_red.py`、`tests/bug_void_audit_fake.py`、`tests/bug_void_audit_race.py`（双会话挂点名 `duel_bug_void_audit`）。
 
 ## 前端视图
 

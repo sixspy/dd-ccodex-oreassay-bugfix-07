@@ -13,6 +13,10 @@ window.OADashboard = {
   <div class="view-dashboard">
     <h2 class="section-title">化验交割总览</h2>
     <div class="msg err" v-if="err">{{ err }}</div>
+    <div class="msg chain-banner" :class="d && d.cert_chain_ok ? 'ok' : 'err'" v-if="d">
+      <template v-if="d.cert_chain_ok">证废审计齐套 · 无缺链废证</template>
+      <template v-else>证废审计缺链 {{ d.void_audit_gaps }} 张，不得视为齐套：{{ d.void_gap_codes.join('、') }}</template>
+    </div>
     <div class="grid-cards" v-if="d">
       <div class="stat" v-for="(v,k) in statMap" :key="k"><div class="k">{{ k }}</div><div class="v">{{ v }}</div></div>
     </div>
@@ -45,6 +49,7 @@ window.OADashboard = {
         "在检批次": d.assay_running,
         "开放退样": d.open_rejects,
         "化验台": d.lab_benches,
+        "证废缺链": d.void_audit_gaps,
       };
     },
   },

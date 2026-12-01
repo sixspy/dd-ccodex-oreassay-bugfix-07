@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Query
 
 from auth import current_user
 from db import connect, rows_to_list
+from reconcile import find_void_gaps
 
 router = APIRouter(prefix="/api/history", tags=["history"])
 
@@ -20,7 +21,12 @@ def timeline(user=Depends(current_user), limit: int = Query(100, le=500)):
         audits = rows_to_list(
             conn.execute("SELECT * FROM audit_logs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
         )
-        return {"changes": changes, "audits": audits}
+        return {
+            "changes": changes,
+            "audits": audits,
+            # 证废漏审计须回滚留痕：沿革页同步暴露缺链，禁无痕。
+            "void_gaps": find_void_gaps(conn),
+        }
 
 
 @router.get("/entity/{entity_type}/{entity_id}")

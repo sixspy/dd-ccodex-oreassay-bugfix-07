@@ -49,6 +49,16 @@ def try_acquire(conn, resource_key: str, holder: str, reason: str = "") -> bool:
     return True
 
 
+def record_contention(conn, resource_key: str, holder: str, reason: str = "") -> None:
+    """证废审计修锁：并发败者只落争用事件，正式成功字段禁写。"""
+    code = f"LKC-{int(time.time() * 1000) % 10_000_000:07d}-{os.urandom(2).hex()}"
+    conn.execute(
+        "INSERT INTO lock_events(code,resource_key,holder,action,reason,created_at) "
+        "VALUES(?,?,?,?,?,?)",
+        (code, resource_key, holder, "contend", reason, time.time()),
+    )
+
+
 def release(conn, resource_key: str, holder: str | None = None) -> None:
     cur = _holder(conn, resource_key)
     if not cur:

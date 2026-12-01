@@ -1,4 +1,4 @@
-"""品位证出具。"""
+"""品位证出具与证废。"""
 from __future__ import annotations
 
 import time
@@ -8,11 +8,17 @@ from pydantic import BaseModel, Field
 
 from auth import current_user, require_roles
 from db import audit, connect, row_to_dict, rows_to_list, record_change
+from locks import record_contention, try_acquire
 from policies import count_official_certs, require_sample_sealed
+from reconcile import gap_by_cert
 
 router = APIRouter(prefix="/api/grades", tags=["grades"])
 
 # H3 备择：影子品位草案升正路径可在后续实现；当前强制未封样零增正式证。
+
+# 证废口径取甲路径：无审计作废整笔拒写回滚，void 正式态零增；
+# 乙路径（影子作废草案待审计补齐后原子升正）本缺陷不采用，两口径不得混用。
+VOID_LOCK_REASON = "证废审计修锁"
 
 
 class GradeBody(BaseModel):
@@ -28,12 +34,17 @@ class GradeBody(BaseModel):
 @router.get("")
 def list_grades(user=Depends(current_user)):
     with connect() as conn:
-        return rows_to_list(
+        rows = rows_to_list(
             conn.execute(
                 "SELECT g.*, s.code sample_code FROM grade_certs g "
                 "JOIN sample_seals s ON s.id=g.sample_id ORDER BY g.id DESC"
             ).fetchall()
         )
+        gaps = gap_by_cert(conn)
+        for row in rows:
+            row["void_audit_gap"] = row["id"] in gaps
+            row["void_audit_missing"] = gaps.get(row["id"], {}).get("missing", [])
+        return rows
 
 
 @router.get("/{cert_id}")
@@ -126,16 +137,39 @@ def draft_shadow_grade(body: GradeBody, user=Depends(require_roles("assayer", "a
 
 @router.post("/{cert_id}/void")
 def void_grade_cert(cert_id: int, user=Depends(require_roles("assayer", "admin"))):
+    """证废须双写 audit 与证册；任一失败整笔回滚，正式态零增。
+
+    并发位「证废审计修锁」：BEGIN IMMEDIATE 串行化，败者只落争用事件。
+    """
     with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
         row = conn.execute("SELECT * FROM grade_certs WHERE id=?", (cert_id,)).fetchone()
         if not row:
+            conn.rollback()
             raise HTTPException(404, "品位证不存在")
-        conn.execute(
-            "UPDATE grade_certs SET status='voided', cert_kind='voided' WHERE id=?",
-            (cert_id,),
-        )
-        # BUGFIX-07 埋雷：void 未写 audit
-        # audit(conn, user["username"], "grade.void", row["code"], "作废")
-        record_change(conn, "grade_certs", cert_id, "status", row["status"], "voided", user["username"])
+
+        resource_key = f"cert-void:{cert_id}"
+        if not try_acquire(conn, resource_key, user["username"], VOID_LOCK_REASON):
+            # 并发败者：只落争用事件，正式成功字段禁写
+            record_contention(conn, resource_key, user["username"], VOID_LOCK_REASON)
+            conn.commit()
+            raise HTTPException(409, "证废资源被占用，争用失败已记录")
+
+        if row["status"] == "voided" or row["cert_kind"] == "voided":
+            conn.rollback()
+            raise HTTPException(409, "品位证已作废，不得重复作废")
+
+        try:
+            conn.execute(
+                "UPDATE grade_certs SET status='voided', cert_kind='voided' WHERE id=?",
+                (cert_id,),
+            )
+            audit(conn, user["username"], "grade.void", row["code"], f"作废原状态 {row['status']}")
+            record_change(
+                conn, "grade_certs", cert_id, "status", row["status"], "voided", user["username"]
+            )
+        except Exception:
+            conn.rollback()
+            raise HTTPException(500, "证废审计写入失败，已整笔回滚")
         conn.commit()
         return get_grade(cert_id, user)

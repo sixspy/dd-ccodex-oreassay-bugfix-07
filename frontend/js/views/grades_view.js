@@ -19,6 +19,7 @@ window.OAGrades = {
     },
     rowClass(row) {
       const s = row.status;
+      if (row.void_audit_gap) return "row-bad";
       if (s === "sealed" || s === "locked" || s === "posted" || s === "released") return "row-ok";
       if (s === "draft" || s === "open" || s === "running") return "row-warn";
       if (s === "rejected" || s === "voided") return "row-bad";
@@ -35,10 +36,11 @@ window.OAGrades = {
     <p class="hint" v-if="loading">加载中…</p>
     <div class="table-wrap" v-else>
       <table class="data-table">
-        <thead><tr><th>code</th><th>sample_code</th><th>cert_kind</th><th>cu_grade</th><th>status</th></tr></thead>
+        <thead><tr><th>code</th><th>sample_code</th><th>cert_kind</th><th>cu_grade</th><th>status</th><th>证废审计</th></tr></thead>
         <tbody>
           <tr v-for="row in filtered" :key="row.id" :class="rowClass(row)">
             <td>{{ row.code }}</td><td>{{ row.sample_code }}</td><td>{{ row.cert_kind }}</td><td>{{ row.cu_grade }}</td><td>{{ row.status }}</td>
+            <td><span v-if="row.void_audit_gap" class="gap-badge">缺链：{{ row.void_audit_missing.join('/') }}</span><span v-else class="gap-ok">齐套</span></td>
           </tr>
         </tbody>
       </table>
@@ -48,7 +50,7 @@ window.OAGrades = {
     <section class="panel help">
       <h3>业务提示</h3>
       <p>矿批取样后须先封样冻结，才能出具正式品位证并回写交割吨位。</p>
-      <p>扣湿锁定后方可交割；交割回写后方可发运放行。</p>
+      <p>证废须双写审计与证册；无审计作废整笔回滚，正式态零增。</p>
     </section>
   </div>`
 };

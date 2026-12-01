@@ -47,10 +47,12 @@ def reject_reassay(body: RejectBody, user=Depends(require_roles("assayer", "admi
         voided_id = None
         if cert:
             voided_id = cert["id"]
+            # 退样复检同事务作废：须双写审计与证册，禁单表改状态。
             conn.execute(
                 "UPDATE grade_certs SET status='voided', cert_kind='voided' WHERE id=?",
                 (cert["id"],),
             )
+            audit(conn, user["username"], "grade.void", cert["code"], f"退样复检作废 {body.code}")
             record_change(
                 conn,
                 "grade_certs",

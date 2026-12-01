@@ -210,6 +210,26 @@ body {
 .msg { margin: 0.5rem 0; font-size: 0.86rem; }
 .msg.err { color: #e8a099; }
 .msg.ok { color: #9ed4b0; }
+.msg.chain-banner {
+  border: 1px solid rgba(201, 138, 61, 0.35);
+  border-radius: 6px;
+  padding: 0.45rem 0.7rem;
+  background: rgba(201, 138, 61, 0.08);
+  font-weight: 500;
+}
+.msg.chain-banner.ok {
+  border-color: rgba(77, 154, 106, 0.35);
+  background: rgba(77, 154, 106, 0.08);
+}
+.gap-badge {
+  display: inline-block;
+  padding: 0 0.4rem;
+  border-radius: 4px;
+  font-size: 0.78rem;
+  color: #e8a099;
+  background: rgba(196, 95, 82, 0.14);
+}
+.gap-ok { color: var(--slate-dim); font-size: 0.78rem; }
 .tabs { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
 .tabs button {
   background: #1a120e;

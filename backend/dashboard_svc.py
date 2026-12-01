@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends
 from auth import current_user
 from db import PRODUCT_META, connect
 from models import H3_CANDIDATES, SKELETON
+from reconcile import chain_status
 
 router = APIRouter(prefix="/api/dashboard", tags=["dashboard"])
 
@@ -22,10 +23,11 @@ def dashboard(user=Depends(current_user)):
         }
         samples_sealed = c("SELECT COUNT(*) FROM sample_seals WHERE status='sealed'")
         samples_draft = c("SELECT COUNT(*) FROM sample_seals WHERE status='draft'")
-        # BUGFIX-07 埋雷：无审计作废仍可被求值当成齐套废证完成
+        # 证废漏审计不得被求值成齐套废证完成：对账独篇给出缺链与齐套判定。
         official_certs = c(
             "SELECT COUNT(*) FROM grade_certs WHERE cert_kind='official' AND status='active'"
         )
+        chain = chain_status(conn)
         moisture_locked = c("SELECT COUNT(*) FROM moisture_cuts WHERE status='locked'")
         settle_posted = c("SELECT COUNT(*) FROM settle_tonnes WHERE status='posted'")
         ship_released = c("SELECT COUNT(*) FROM ship_releases WHERE status='released'")
@@ -48,4 +50,5 @@ def dashboard(user=Depends(current_user)):
             "assay_running": pending_assay,
             "open_rejects": c("SELECT COUNT(*) FROM reject_reasays WHERE status='open'"),
             "lab_benches": c("SELECT COUNT(*) FROM lab_benches"),
+            **chain,
         }

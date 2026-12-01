@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field
 from auth import current_user, require_roles
 from db import audit, connect, row_to_dict, rows_to_list, record_change
 from policies import require_lot_open
+from reconcile import gap_count_by_sample
 
 router = APIRouter(prefix="/api/samples", tags=["samples"])
 
@@ -40,7 +41,11 @@ def list_samples(
             q += " AND s.status=?"
             args.append(status)
         q += " ORDER BY s.id DESC"
-        return rows_to_list(conn.execute(q, args).fetchall())
+        rows = rows_to_list(conn.execute(q, args).fetchall())
+        gaps = gap_count_by_sample(conn)
+        for row in rows:
+            row["void_audit_gaps"] = gaps.get(row["id"], 0)
+        return rows
 
 
 @router.get("/{sample_id}")

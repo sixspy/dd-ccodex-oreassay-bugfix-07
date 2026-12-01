@@ -1,12 +1,20 @@
-"""审计日志只读。"""
+"""审计日志只读与证废缺链对账。"""
 from __future__ import annotations
 
 from fastapi import APIRouter, Depends, Query
 
 from auth import current_user
 from db import connect, rows_to_list
+from reconcile import chain_status, find_void_gaps
 
 router = APIRouter(prefix="/api/audit", tags=["audit"])
+
+
+@router.get("/void-gaps")
+def void_gaps(user=Depends(current_user)):
+    """证废漏审计缺链清单 — 修链庚跨文件对账独篇。"""
+    with connect() as conn:
+        return {"gaps": find_void_gaps(conn), "chain": chain_status(conn)}
 
 
 @router.get("")
